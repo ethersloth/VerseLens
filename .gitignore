@@ -8,6 +8,7 @@ __pycache__/
 bin/
 deployment/
 VerseLens.AppDir/
+build/
 *.dist/
 *.build/
 *.bin
