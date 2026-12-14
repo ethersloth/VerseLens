@@ -25,7 +25,7 @@ from bible_app.recorder import Recorder
 
 APP_NAME = "VerseLens"
 APP_VERSION = "0.2.0"  # keep in sync with buildozer.spec
-APP_SUBTITLE = "King James Bible · Notes & Study"
+APP_SUBTITLE = "King James Bible · Notes & Sermons"
 ORG_NAME = "Gregory Whitlock"
 
 GRID_MIN_COLUMNS = 5
@@ -153,6 +153,26 @@ def resource_path(*parts: str) -> Path:
 def app_icon() -> QIcon:
     p = resource_path("verselens_icon.png")
     return QIcon(str(p)) if p.exists() else QIcon()
+
+def rounded_icon(size, dpr=1.0):
+    """The app icon at size logical px, clipped to its rounded square: the PNG has white
+    corners, which show on dark backgrounds."""
+    src = QPixmap(str(resource_path("verselens_icon.png")))
+    pix = QPixmap(int(size * dpr), int(size * dpr))
+    pix.setDevicePixelRatio(dpr)
+    pix.fill(Qt.transparent)
+    if src.isNull():
+        return pix
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setRenderHint(QPainter.SmoothPixmapTransform)
+    inset = size * 0.035
+    clip = QPainterPath()
+    clip.addRoundedRect(QRectF(inset, inset, size - 2 * inset, size - 2 * inset), size * 0.2, size * 0.2)
+    p.setClipPath(clip)
+    p.drawPixmap(QRectF(0, 0, size, size), src, QRectF(src.rect()))
+    p.end()
+    return pix
 
 def system_prefers_dark():
     hints = QGuiApplication.styleHints()
@@ -810,12 +830,7 @@ class MainWindow(QMainWindow):
         header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(10)
         logo = QLabel()
-        pix = QPixmap(str(resource_path("verselens_icon.png")))
-        if not pix.isNull():
-            dpr = self.devicePixelRatioF() or 1.0
-            pix = pix.scaled(int(46 * dpr), int(46 * dpr), Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            pix.setDevicePixelRatio(dpr)
-            logo.setPixmap(pix)
+        logo.setPixmap(rounded_icon(46, self.devicePixelRatioF() or 1.0))
         header.addWidget(logo)
         titles = QVBoxLayout()
         titles.setSpacing(0)
@@ -2420,32 +2435,62 @@ class MainWindow(QMainWindow):
         super().closeEvent(e)
 
 def build_splash():
-    logo = QPixmap(str(resource_path("verselens_logo_lockup.png")))
-    if logo.isNull():
-        pix = QPixmap(500, 260)
-        pix.fill(Qt.white)
-    else:
-        pix = QPixmap(760, 260)
-        pix.fill(Qt.white)
-        painter = QPainter(pix)
-        scaled = logo.scaled(680, 180, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        x = (pix.width() - scaled.width()) // 2
-        painter.drawPixmap(x, 20, scaled)
-        painter.setPen(QColor(90, 95, 110))
-        f = painter.font()
-        f.setPointSize(14)
-        painter.setFont(f)
-        painter.drawText(pix.rect().adjusted(0, 200, 0, -20), Qt.AlignHCenter, APP_SUBTITLE)
-        painter.end()
-
-    # Fit narrow (portrait phone) screens.
+    """Start-up screen: the icon, the app name and what it is, in the user's theme.
+    A card on the desktop; on Android the whole screen, since Android would otherwise
+    show a plain light background around it."""
+    saved_dark = db.get_setting("dark", None)
+    t = THEMES["dark" if (system_prefers_dark() if saved_dark is None else saved_dark == "1") else "light"]
     screen = QGuiApplication.primaryScreen()
-    if screen:
-        max_w = screen.availableGeometry().width() - 32
-        if 0 < max_w < pix.width():
-            pix = pix.scaledToWidth(max_w, Qt.SmoothTransformation)
+    dpr = screen.devicePixelRatio() if screen else 1.0
+    avail = screen.geometry() if screen else None
+    full = QGuiApplication.platformName() == "android" and avail is not None
+    if full:
+        width, height = avail.width(), avail.height()
+    else:
+        width, height = 620, 220
+        if avail:  # fit narrow screens
+            width = max(300, min(width, avail.width() - 32))
+
+    icon_size = 120 if width < 560 else 140
+    name_font = QFont()
+    name_font.setPixelSize(36 if width < 560 else 44)
+    name_font.setWeight(QFont.Bold)
+    sub_font = QFont()
+    sub_font.setPixelSize(16 if width < 560 else 19)
+    name_m, sub_m = QFontMetrics(name_font), QFontMetrics(sub_font)
+    gap = 24
+    text_w = min(max(name_m.horizontalAdvance(APP_NAME), sub_m.horizontalAdvance(APP_SUBTITLE)) + 4,
+                 width - icon_size - gap - 64)
+    sub_lines = 1 if sub_m.horizontalAdvance(APP_SUBTITLE) <= text_w else 2
+    text_h = name_m.height() + 8 + sub_m.height() * sub_lines
+    block_w = icon_size + gap + text_w
+    x = (width - block_w) / 2 if full else 32
+    y_mid = height / 2
+
+    pix = QPixmap(int(width * dpr), int(height * dpr))
+    pix.setDevicePixelRatio(dpr)
+    pix.fill(QColor(t["window"]) if full else Qt.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setRenderHint(QPainter.SmoothPixmapTransform)
+    if not full:
+        p.setPen(QPen(QColor(t["mid"]), 1))
+        p.setBrush(QColor(t["base"]))
+        p.drawRoundedRect(QRectF(0.5, 0.5, width - 1, height - 1), 22, 22)
+    p.drawPixmap(int(x), int(y_mid - icon_size / 2), rounded_icon(icon_size, dpr))
+    tx, top = x + icon_size + gap, y_mid - text_h / 2
+    p.setFont(name_font)
+    p.setPen(QColor(t["text"]))
+    p.drawText(QRectF(tx, top, text_w, name_m.height()), Qt.AlignLeft | Qt.AlignVCenter, APP_NAME)
+    p.setFont(sub_font)
+    p.setPen(QColor(t["sub"]))
+    p.drawText(QRectF(tx, top + name_m.height() + 8, text_w, sub_m.height() * sub_lines),
+               Qt.AlignLeft | Qt.TextWordWrap, APP_SUBTITLE)
+    p.end()
 
     splash = QSplashScreen(pix)
+    if not full:
+        splash.setAttribute(Qt.WA_TranslucentBackground)
     splash.setWindowFlag(Qt.WindowStaysOnTopHint)
     splash.setWindowIcon(app_icon())
     return splash
@@ -2459,7 +2504,6 @@ def main():
 
     splash = build_splash()
     splash.show()
-    splash.showMessage("Loading VerseLens…", Qt.AlignBottom | Qt.AlignHCenter, QColor("#2b2f3a"))
     app.processEvents()
 
     w = MainWindow()
