@@ -42,6 +42,14 @@ The scripture text is in `data/bible.db` (KJV only, about 5 MB). User notes, boo
 
 `tools/make_kjv_db.py` rebuilds `data/bible.db` from the multi-translation database published with v0.1.1.
 
+## Build the Linux AppImage
+
+```bash
+tools/build_appimage.sh
+```
+
+This runs the tests, compiles the app with Nuitka and writes `VerseLens-<version>-x86_64.AppImage` to the repository root. It needs [uv](https://docs.astral.sh/uv/) (the first run creates a build venv beside the repository with uv's portable Python 3.13, PySide6 and Nuitka) and `appimagetool-x86_64.AppImage` from [appimagetool releases](https://github.com/AppImage/appimagetool/releases) in the repository root. The AppImage needs at least the glibc version of the machine that builds it; the script prints it.
+
 ## Build for Android
 
 The Android build uses [buildozer](https://buildozer.readthedocs.io/) with PySide6's Qt bootstrap for python-for-android.
