@@ -1,36 +1,22 @@
 # VerseLens
 
-**Scripture Study, Notes & Strong’s** — an offline Bible reader for Android and Linux, built with Python and Qt (PySide6).
+**King James Bible · Notes & Study** — an offline King James Bible for Android and Linux, built with Python and Qt (PySide6).
 
 <img src="assets/verselens_icon.png" width="96" alt="VerseLens icon">
 
 ## Features
 
-- Read by chapter, single verse, or verse range
-- Notes (per translation or shared across all translations), bookmarks, and five highlight colours
-- Side-by-side comparison of two translations, aligned by book, chapter and verse
-- Strong’s-tagged editions (KJV-S, ASV-S) with tappable Strong’s numbers and an occurrence list
-- Full-text search of the current translation
-- Phone-first layout with light and dark themes (follows the system setting by default)
-- Android reading views use finger scrolling without text selection; links remain tappable and notes remain editable. On touchscreens (Android and Windows tablets), lists and grids scroll under a dragging finger and only open what you tap. Desktop text selection is unchanged.
-- Everything works offline; your notes stay on your device
-
-## Included translations
-
-All bundled texts are in the public domain.
-
-| Code | Translation | Verses | Books |
-|------|-------------|-------:|------:|
-| KJV | Authorized King James Version | 31,102 | 66 |
-| KJV-PCE | King James Version, Pure Cambridge Edition | 31,102 | 66 |
-| KJV-S | King James Version with Strong’s numbers | 31,102 | 66 |
-| ASV | American Standard Version | 31,101 | 66 |
-| ASV-S | American Standard Version with Strong’s numbers | 31,086 | 66 |
-| WEB | World English Bible | 31,098 | 66 |
-| GNV | Geneva Bible | 31,102 | 66 |
-| COV | Coverdale Bible | 31,102 | 66 |
-| BISH | Bishops’ Bible | 31,097 | 66 |
-| TYN | Tyndale Bible | 13,852 | 33 |
+- The Authorized King James Version, with the translators' added words in *italics* as in printed editions and the words of Jesus in red (can be turned off)
+- Read by chapter, single verse, or verse range; reopens where you left off
+- Notes on a verse, a passage (e.g. Romans 8:28–30) or a whole chapter, saved automatically as you type
+- A Notes page to find, filter by `#tag`, and jump to any note; export them all as a Markdown document
+- Bookmarks and five highlight colours, listed together on one page
+- Record a sermon while you follow along: recording continues while you read, take notes, switch apps or turn the screen off; **Time** in a note inserts the recording time; recordings are linked to the chapter you were reading and can be played back, renamed, saved as `.m4a` files or deleted
+- Back up and restore notes, bookmarks and highlights to a file
+- Fast full-text search: words match their beginnings (*faith* finds *faithful*), "quoted phrases" match exactly, matches are highlighted
+- Phone and tablet layouts, portrait and landscape: the text uses the full width of the screen, and on wide screens the note editor opens beside it
+- Light and dark themes (follows the system setting by default)
+- Everything works offline; your notes and recordings stay on your device (recordings are not part of the notes backup — save copies of the ones you want to keep)
 
 The KJV is public domain in most of the world; in the United Kingdom it is subject to perpetual Crown copyright.
 
@@ -43,25 +29,22 @@ Download from the [latest release](../../releases/latest):
 
 ## Run from source
 
-The scripture database is too large for the repository (GitHub limits files to 100 MB), so it is published as a release download. It is unchanged since v0.1.0; the copy attached to [v0.1.1](../../releases/tag/v0.1.1) is current.
-
 ```bash
 git clone https://github.com/ethersloth/VerseLens.git
 cd VerseLens
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-# download bible.db from the v0.1.1 release into data/
-mkdir -p data
-gh release download v0.1.1 --pattern bible.db --dir data   # or download it from the Releases page
 python main.py
 ```
 
-User notes, bookmarks, highlights and settings are stored separately in the operating system’s application-data directory (`annotations.db`), so replacing `data/bible.db` never touches them.
+The scripture text is in `data/bible.db` (KJV only, about 5 MB). User notes, bookmarks, highlights and settings are stored separately in the operating system's application-data directory (`annotations.db`), so replacing `data/bible.db` never touches them. Notes made with VerseLens 0.1.x (which had several translations) are merged into the KJV notes the first time 0.2 starts; the old tables are left in place.
+
+`tools/make_kjv_db.py` rebuilds `data/bible.db` from the multi-translation database published with v0.1.1.
 
 ## Build for Android
 
-The Android build uses [buildozer](https://buildozer.readthedocs.io/) with PySide6’s Qt bootstrap for python-for-android.
+The Android build uses [buildozer](https://buildozer.readthedocs.io/) with PySide6's Qt bootstrap for python-for-android.
 
 1. Build the PySide6 and shiboken6 Android (aarch64, CPython 3.11) wheels from [pyside-setup](https://code.qt.io/cgit/pyside/pyside-setup.git/) and point `wheel_pyside` / `wheel_shiboken` in `pysidedeploy.spec` at them.
 2. Run `pyside6-android-deploy` once to download the Android SDK/NDK and generate `deployment/` (Qt jars and recipes).
@@ -72,38 +55,20 @@ The Android build uses [buildozer](https://buildozer.readthedocs.io/) with PySid
    python -m buildozer android debug
    ```
 
-Run buildozer directly rather than through `pyside6-android-deploy` after the first run: the deploy tool regenerates `buildozer.spec` and drops the `source.exclude_*` lines that keep build folders out of the APK.
+Run buildozer directly rather than through `pyside6-android-deploy` after the first run: the deploy tool regenerates `buildozer.spec` and drops the `source.exclude_*` and `p4a.hook` lines.
 
-## Adding data
+`p4a_hooks.py` (wired in through `p4a.hook`) patches python-for-android Qt bootstrap problems at build time:
 
-### Another translation
+- The PySide6 modules `QtCore/QtGui/QtWidgets.abi3.so` are renamed `lib*.abi3.so`, because Android only installs native libraries whose names start with `lib`. Without this the app fails to start ("Can't find …/QtWidgets.abi3.so").
+- The bootstrap's "Click again to close the app" Back-key handler is removed so the Back button reaches the app and goes back a page.
+- The activity's `onActivityResult` is made to call `super`, so results from the system file picker reach Qt (export, backup and restore).
 
-```bash
-python tools/import_translation.py /path/to/version.txt --code CODE --name "Version Name" --rights "Rights statement"
-```
+It also adds what sermon recording needs on Android:
 
-For a copyrighted text you are licensed to use privately, add `--local-only`; it is marked non-redistributable. Do not publish builds that contain such texts.
-
-### A Strong’s lexicon
-
-The bundled database has Strong’s references but no dictionary definitions yet. You can import:
-
-- a CSV/TSV with columns `strong_number`, `language`, `lemma`, `transliteration`, `pronunciation`, `definition`:
-
-  ```bash
-  python tools/import_lexicon.py strongs_lexicon.tsv --source "Lexicon source"
-  ```
-
-- the Open Scriptures [strongs](https://github.com/openscriptures/strongs) and [HebrewLexicon](https://github.com/openscriptures/HebrewLexicon) projects:
-
-  ```bash
-  python tools/import_openscriptures_lexicons.py \
-    --strongs-repo ../strongs \
-    --hebrew-lexicon-repo ../HebrewLexicon
-  ```
-
-  Keep their attribution in your documentation if you redistribute data derived from them.
+- Qt Multimedia's backend plugins and `Qt6AndroidMultimedia.jar` (only present inside the bundled PySide6) are copied into the APK, and `Qt6Multimedia` is added to the libraries Qt's loader loads at startup, because its Android setup runs in `JNI_OnLoad`, which a Python import never triggers.
+- `android/java` (`RecordingService`, a microphone foreground service with a "VerseLens is recording" notification, and `RecordingWatcher`, which starts it while the app holds `files/recording.flag`) is compiled in and started from the activity. PySide6 has no JNI bindings, so the flag file is how Python asks for the service.
+- The manifest gets the service and Qt's `android.app.background_running` flag, so Qt doesn't suspend the app (and the recorder) when the screen turns off.
 
 ## License
 
-The VerseLens code is released under the [MIT License](LICENSE). The bundled scripture texts are in the public domain.
+The VerseLens code is released under the [MIT License](LICENSE). The King James text is in the public domain (outside the United Kingdom).
